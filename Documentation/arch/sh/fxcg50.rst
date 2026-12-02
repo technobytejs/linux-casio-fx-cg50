@@ -194,8 +194,9 @@ Not implemented yet:
 
 * a real-calculator add-in loader;
 * USB, mass storage, the NOR flash file system, networking;
-* suspend/resume, CPU frequency scaling, power management;
-* FPU emulation (use no-FPU user space);
-* the emulator's CPU model skips FPU opcodes rather than trapping them, so
-  FPU use is not caught there; the kernel can be built with
-  ``CONFIG_SH_FPU_EMU`` for hardware compatibility.
+* suspend/resume, CPU frequency scaling, power management.
+
+``CONFIG_SH_FPU_EMU`` is enabled, so a floating-point-using SH binary can
+run on real hardware through the kernel's FPU emulation.  The emulator's
+CPU model skips the F--- opcodes instead of trapping them, so that path is
+not exercised there; user space should still be built with ``-m4a-nofpu``.
