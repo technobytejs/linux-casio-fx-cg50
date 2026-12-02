@@ -3,44 +3,77 @@ Linux on the Casio Graphing Calculator hardware
 Current status:
 ===========================
 
-FX-9750GIII
+FX-CG50
+-------
 
-Currently the port only serves Linux as an application (.g1a). In the future, I would want to make 
-it run independently (ROM). To build the application and payloads (vmlinux and ram), I use this script that I've made:
-https://codeberg.org/cacioandpepe/linux-loader-casio
+The fx-CG50 port is on the fxcg50-linux branch. It boots Linux as a .g3a
+add-in from the calculator's storage, using this loader:
+https://github.com/technobytejs/fx-cg50-linux-loader
 
-Kernel load up is done, however right now I'm currently working on 
-Device Tree Support, for a full contribution.
+The loader reads VMLINUX.BIN and FXCG50.DTB from the storage root, stages
+the kernel in high DRAM, copies it to physical 0x0c001000 and enters it at
+0x8c002000 with r4 set to the DTB physical address (0x0c7f0000). It does not
+write NOR flash or modify the Casio OS. The RESTART button returns to the OS.
 
-The project includes SH7305 platform support, custom bootloader development,
-and experiments with memory mapping and early Linux initialization.
-A big Linux boot has not yet been implemented.
+What works on real hardware:
 
-To contribute I'm about 80-90% done, currently I'm posting small patches
-that surely work through tests.
+- Linux 7.2 boots to a BusyBox shell.
+- R61524 LCD console and fbcon, 396x224.
+- SH7305 key-scan keyboard, evdev and tty input.
+- Userland runs without an FPU. The kernel has FPU emulation enabled for
+  binaries that need it.
 
-To do stuff:
-- Boot the Linux kernel natively
-- Improve support for the calculator hardware.
-- Reach the first userspace process.
-- Run a minimal BusyBox environment.
+The board support is in arch/sh/boards/mach-fxcg50. It contains the LCD,
+framebuffer, early console and key-scan drivers, plus the SH7305 platform
+setup. The framebuffer is a RAM shadow buffer pushed to the LCD by the CPU;
+there is no DMA path yet.
 
-Note: I keep scripts separate from GitHub, and I post them on Codeberg instead.
-Forum discussion: https://www.planet-casio.com/Fr/forums/topic19747-1-linux-on-the-casios-graphing-calculator-hardware.html#202760
+The current image still runs from the Casio OS through the loader. Booting
+Linux natively (without the Casio OS) is not implemented.
 
-Regarding any contributing. You can PR here, and I would appreciate,
-not emailing any patches (git send-email to SuperH branch contributing) with code that has my name on it. And anything that has not been verified its either working or not
+To do stuff on the fx-CG50:
 
-If you're the one who is using any LLM's or AI and is about to contribute with a PR request e.g.
-you are responsible for testing and if anything breakes.
+- Add DMA for the LCD. CPU blits work but are slow.
+- Add power management and storage drivers.
+- Test more hardware and userland.
+- Upstream the board support.
+- Boot the kernel natively.
 
-In the future development we would need testers with the calculators, so it's 100% guaranteed
-we are done with developing a branch (branches will indicate what calculator is developing) to
-Linux's maintainers.
+Building and running it
+-----------------------
+
+The fx-CG50 build needs a big-endian SH4A toolchain and a static BusyBox
+built without an FPU (-m4a-nofpu -mb). The kernel build script uses the
+usual CROSS_COMPILE and BUSYBOX variables:
+
+    CROSS_COMPILE=<sh4aeb-linux-> \
+    BUSYBOX=<path-to-static-busybox> \
+    OUT=<output-directory> \
+    ./tools/fxcg50-build.sh
+
+The output directory contains vmlinux.bin, fxcg50.dtb and
+fxcg50-flash.bin. Only the first two are needed by the calculator loader.
+
+Build the loader, or use the prebuilt LINUX.G3A in the loader repository:
+
+    git clone https://github.com/technobytejs/fx-cg50-linux-loader
+    cd fx-cg50-linux-loader
+    fxsdk build-cg
+    fxgxa --g3a -n Linux --icon-uns=assets-cg/icon-uns.png \
+      --icon-sel=assets-cg/icon-sel.png build-cg/linux-loader.bin -o LINUX.G3A
+
+Copy LINUX.G3A, VMLINUX.BIN and FXCG50.DTB to the storage root, then start
+LINUX from the main menu. The loader only reads storage memory and does not
+touch the Casio OS.
+
+The loader stages the kernel between 0x8c4e0000 and 0x8c7f0000, so the flat
+kernel has to stay under 0x310000 bytes. The current image fits; a larger
+kernel needs the loader changed as well.
 
 Resources that help will help to contribute:
 
-Application builder: https://git.planet-casio.com/cacioandpepe/linux-loader-casio (only supported for FX-9750GIII, other models that are in FX-9760GIII are not tested)
+FX-9750GIII application builder: https://git.planet-casio.com/cacioandpepe/linux-loader-casio (only supported for FX-9750GIII, other models that are in FX-9760GIII are not tested)
+FX-CG50 application builder: https://github.com/technobytejs/fx-cg50-linux-loader
 Wiki for definitions and development sort out: https://www.wiki.kernel.org/
 GNU Cross Compiler (GCC): https://git.planet-casio.com/cacioandpepe/casio-gcc
 GNU Binutils: https://git.planet-casio.com/cacioandpepe/casio-binutils
