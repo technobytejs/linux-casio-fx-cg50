@@ -7,8 +7,10 @@
  * workqueue so console and fbdev users never spin on the slow LCD bus.
  */
 #include <linux/fb.h>
+#include <linux/ioctl.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
+#include <linux/uaccess.h>
 #include <linux/mm.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
@@ -20,8 +22,10 @@
 #include "fxcg50-lcd.h"
 
 #define FXCG50_FB_NAME	"fxcg50-fb"
+#define FXCG50_FBIO_FLUSH	_IO('F', 0x50)
 #define FXCG50_FB_BPP	16
 #define FXCG50_FB_STRIDE (FXCG50_PANEL_WIDTH * (FXCG50_FB_BPP / 8))
+#define FXCG50_FB_BYTES (FXCG50_FB_STRIDE * FXCG50_PANEL_HEIGHT)
 
 struct fxcg50_fb {
 	struct fb_info *info;
@@ -136,9 +140,58 @@ static int fxcg50_check_var(struct fb_var_screeninfo *var,
 	return 0;
 }
 
+static int fxcg50_fb_mmap(struct fb_info *info, struct vm_area_struct *vma)
+{
+	unsigned long size = vma->vm_end - vma->vm_start;
+	unsigned long off = vma->vm_pgoff << PAGE_SHIFT;
+	unsigned long phys = virt_to_phys(info->screen_buffer);
+
+	if (off + size > info->fix.smem_len)
+		return -EINVAL;
+
+	return remap_pfn_range(vma, vma->vm_start,
+			       (phys + off) >> PAGE_SHIFT, size,
+			       vma->vm_page_prot);
+}
+
+static ssize_t fxcg50_fb_write(struct fb_info *info, const char __user *buf,
+			    size_t count, loff_t *ppos)
+{
+	loff_t pos = *ppos;
+	size_t total = info->fix.smem_len;
+
+	if (pos < 0)
+		return -EINVAL;
+	if ((size_t)pos >= total)
+		return 0;
+	if (count > total - (size_t)pos)
+		count = total - (size_t)pos;
+	if (copy_from_user((char *)info->screen_buffer + pos, buf, count))
+		return -EFAULT;
+
+	*ppos = pos + count;
+	fxcg50_fb_mark(info->par, 0, FXCG50_PANEL_HEIGHT);
+	return count;
+}
+
+static int fxcg50_fb_ioctl(struct fb_info *info, unsigned int cmd,
+			   unsigned long arg)
+{
+	(void)arg;
+	if (cmd == FXCG50_FBIO_FLUSH) {
+		fxcg50_fb_mark(info->par, 0, FXCG50_PANEL_HEIGHT);
+		return 0;
+	}
+	return -ENOTTY;
+}
+
 static int fxcg50_set_par(struct fb_info *info)
 {
+	struct fxcg50_fb *p = info->par;
+
 	info->fix.line_length = FXCG50_FB_STRIDE;
+	/* FBIOPUT_VSCREENINFO is the fallback flush path for old userland. */
+	fxcg50_fb_mark(p, 0, FXCG50_PANEL_HEIGHT);
 	return 0;
 }
 
@@ -150,6 +203,9 @@ static const struct fb_ops fxcg50_fb_ops = {
 	.fb_imageblit	= fxcg50_imageblit,
 	.fb_check_var	= fxcg50_check_var,
 	.fb_set_par	= fxcg50_set_par,
+	.fb_ioctl	= fxcg50_fb_ioctl,
+	.fb_write	= fxcg50_fb_write,
+	.fb_mmap	= fxcg50_fb_mmap,
 };
 
 static int fxcg50_fb_probe(struct platform_device *pdev)
@@ -169,8 +225,7 @@ static int fxcg50_fb_probe(struct platform_device *pdev)
 	p->info = info;
 	INIT_WORK(&p->work, fxcg50_fb_work);
 
-	info->screen_buffer = kzalloc(FXCG50_FB_STRIDE * FXCG50_PANEL_HEIGHT,
-				      GFP_KERNEL);
+	info->screen_buffer = kzalloc(PAGE_ALIGN(FXCG50_FB_BYTES), GFP_KERNEL);
 	if (!info->screen_buffer) {
 		ret = -ENOMEM;
 		goto err_free;
@@ -187,7 +242,7 @@ static int fxcg50_fb_probe(struct platform_device *pdev)
 
 	strscpy(info->fix.id, FXCG50_FB_NAME, sizeof(info->fix.id));
 	info->fix.smem_start = virt_to_phys(info->screen_buffer);
-	info->fix.smem_len = FXCG50_FB_STRIDE * FXCG50_PANEL_HEIGHT;
+	info->fix.smem_len = PAGE_ALIGN(FXCG50_FB_BYTES);
 	info->fix.type = FB_TYPE_PACKED_PIXELS;
 	info->fix.visual = FB_VISUAL_TRUECOLOR;
 	info->fix.line_length = FXCG50_FB_STRIDE;

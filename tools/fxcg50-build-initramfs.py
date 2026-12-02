@@ -70,6 +70,14 @@ echo "  kernel: $(uname -r)"
 echo "  cpu:    $(uname -m)"
 echo "  init:   BusyBox $(busybox | head -n 1)"
 echo
+mkdir -p /dev/input
+[ -e /dev/fb0 ] || mknod /dev/fb0 c 29 0
+[ -e /dev/input/event0 ] || mknod /dev/input/event0 c 13 64
+if [ -x /bin/imgui-demo ]; then
+	echo "starting imgui-demo"
+	/bin/imgui-demo >/tmp/imgui.log 2>&1
+	echo "imgui-demo exited"
+fi
 exec setsid /bin/sh -c 'exec /bin/sh </dev/tty1 >/dev/tty1 2>&1'
 """
 

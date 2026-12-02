@@ -29,10 +29,18 @@ fi
 
 mkdir -p "$OUT"
 
+INITRAMFS_EXTRA=
+if [ -n "${FXCG50_EXTRA:-}" ]; then
+	for extra in $FXCG50_EXTRA; do
+		INITRAMFS_EXTRA="$INITRAMFS_EXTRA --extra $extra"
+	done
+fi
+
 echo "== initramfs =="
 python3 tools/fxcg50-build-initramfs.py \
 	--busybox "$BUSYBOX" \
-	--output arch/sh/boards/mach-fxcg50/initramfs.cpio
+	--output arch/sh/boards/mach-fxcg50/initramfs.cpio \
+	$INITRAMFS_EXTRA
 
 echo "== kernel =="
 make ARCH=sh CROSS_COMPILE="$CROSS_COMPILE" fxcg50_defconfig
