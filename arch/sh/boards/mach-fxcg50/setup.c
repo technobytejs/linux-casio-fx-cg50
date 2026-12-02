@@ -66,7 +66,8 @@ static int __init fxcg50_devices_setup(void)
 	 * The RTC is kept running by the boot loader on a real calculator.
 	 * Start it here too, so a cold kernel boot has a valid calendar.
 	 */
-	__raw_writew(0x0009, (void __iomem *)0xa413fec0 + 0x1e);
+	__raw_writew(0x0000, (void __iomem *)0xa413fec0 + 0x1c); /* RCR1 */
+	__raw_writew(0x0009, (void __iomem *)0xa413fec0 + 0x1e); /* RTCEN|START, PES=0 */
 
 	return platform_add_devices(fxcg50_devices,
 				    ARRAY_SIZE(fxcg50_devices));

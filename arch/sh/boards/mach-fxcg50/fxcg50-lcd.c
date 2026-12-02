@@ -32,36 +32,56 @@
 #define LCD_REG_ADDR_V		0x201
 #define LCD_REG_WRITE_DATA	0x202
 
+/*
+ * The RS line is PRDR, an 8-bit PFC data register.  A 16-bit access here
+ * would also touch the adjacent PFC register and can corrupt the keyboard
+ * and LCD pin setup; use byte accesses like the Casio OS and gint.
+ */
+static inline void lcd_sync(void)
+{
+	__asm__ __volatile__("synco" ::: "memory");
+}
+
 static inline void lcd_rs(int data)
 {
-	u16 v = __raw_readw((void __iomem *)FXCG50_PFC_RS);
+	u8 v = __raw_readb((void __iomem *)FXCG50_PFC_RS);
 
 	if (data)
 		v |= 0x10;
 	else
 		v &= ~0x10;
-	__raw_writew(v, (void __iomem *)FXCG50_PFC_RS);
+	__raw_writeb(v, (void __iomem *)FXCG50_PFC_RS);
+	lcd_sync();
 }
 
 static void lcd_select(u16 reg)
 {
 	lcd_rs(0);
 	__raw_writew(reg, (void __iomem *)FXCG50_LCD_BASE);
+	lcd_sync();
 	lcd_rs(1);
 }
 
 static void lcd_write_reg(u16 reg, u16 val)
 {
-	lcd_rs(0);
-	__raw_writew(reg, (void __iomem *)FXCG50_LCD_BASE);
-	lcd_rs(1);
+	lcd_select(reg);
 	__raw_writew(val, (void __iomem *)FXCG50_LCD_BASE);
+	lcd_sync();
 }
 
 static void lcd_set_window(int x, int y, int w, int h)
 {
-	lcd_write_reg(LCD_REG_HSA, x);
-	lcd_write_reg(LCD_REG_HEA, x + w - 1);
+	/*
+	 * Entry mode 0x00a0 decrements H, and the panel's H address is
+	 * mirrored relative to the logical x coordinate (gint and the Casio
+	 * OS use H = 395 - x).  Map a logical rectangle to that mirrored
+	 * window so partial blits land where the framebuffer says they do.
+	 */
+	int hsa = FXCG50_PANEL_WIDTH - 1 - (x + w - 1);
+	int hea = FXCG50_PANEL_WIDTH - 1 - x;
+
+	lcd_write_reg(LCD_REG_HSA, hsa);
+	lcd_write_reg(LCD_REG_HEA, hea);
 	lcd_write_reg(LCD_REG_VSA, y);
 	lcd_write_reg(LCD_REG_VEA, y + h - 1);
 	lcd_write_reg(LCD_REG_ADDR_H, 0);
@@ -75,6 +95,7 @@ void fxcg50_lcd_init(void)
 	/* Backlight on (active high on the PFC pin the OS uses). */
 	pfc = __raw_readw((void __iomem *)FXCG50_PFC_BACKLIGHT);
 	__raw_writew(pfc | 0x20, (void __iomem *)FXCG50_PFC_BACKLIGHT);
+	lcd_sync();
 
 	/* ORG=1, I/D1=1 (V increment), I/D0=0 (H decrement). */
 	lcd_write_reg(LCD_REG_ENTRY_MODE, 0x00a0);
@@ -97,12 +118,14 @@ void fxcg50_lcd_blit(int x, int y, int w, int h, const u16 *pix, int stride)
 
 	lcd_set_window(x, y, w, h);
 	lcd_select(LCD_REG_WRITE_DATA);
+	lcd_sync();
 	for (row = 0; row < h; row++) {
 		const u16 *src = pix + row * stride;
 
 		for (col = 0; col < w; col++)
 			__raw_writew(src[col], (void __iomem *)FXCG50_LCD_BASE);
 	}
+	lcd_sync();
 }
 
 void fxcg50_lcd_fill(u16 colour)

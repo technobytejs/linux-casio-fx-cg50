@@ -19,6 +19,7 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 
 #define DRV_NAME	"fxcg50-keysc"
 
@@ -26,6 +27,8 @@
 #define KEYSC_REG_CTRL		0x0c
 #define KEYSC_REG_MODE		0x10
 #define KEYSC_REG_FLAGS		0x14
+#define KEYSC_REG_COL_EN	0x1a
+#define KEYSC_REG_ROW_EN	0x1c
 
 #define KEYSC_CTRL_ENABLE	0x8000
 #define KEYSC_MODE_NORMAL	0x0200
@@ -35,6 +38,7 @@ struct fxcg50_keysc {
 	void __iomem *base;
 	struct input_dev *input;
 	u16 pressed[8][12];
+	u16 raw[KEYSC_DATA_WORDS];
 	bool shift_down;
 	bool alpha_down;
 	bool alpha_pending;
@@ -149,6 +153,17 @@ static irqreturn_t fxcg50_keysc_isr(int irq, void *dev_id)
 
 	for (w = 0; w < KEYSC_DATA_WORDS; w++)
 		data[w] = readw(k->base + w * 2);
+
+	/*
+	 * The real key-scan unit has contact bounce.  Ignore the first
+	 * scan after a change and process the next identical one; this is
+	 * the same edge the OS/gint debouncing exposes, and it still sees
+	 * the two extra scans the unit produces after a release.
+	 */
+	if (memcmp(data, k->raw, sizeof(data))) {
+		memcpy(k->raw, data, sizeof(data));
+		return IRQ_HANDLED;
+	}
 
 	for (w = 0; w < KEYSC_DATA_WORDS; w++) {
 		u8 lo = data[w] & 0xff;
@@ -267,6 +282,10 @@ static int fxcg50_keysc_probe(struct platform_device *pdev)
 
 	k->input = input;
 	platform_set_drvdata(pdev, k);
+
+	/* All matrix columns and rows enabled (the OS uses 0x0fff/0xff). */
+	writew(0x0fff, k->base + KEYSC_REG_COL_EN);
+	writew(0x00ff, k->base + KEYSC_REG_ROW_EN);
 
 	/* Enable the unit, normal auto-scan, detect+scan interrupts. */
 	writew(KEYSC_CTRL_ENABLE, k->base + KEYSC_REG_CTRL);
