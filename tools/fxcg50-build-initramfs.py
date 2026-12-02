@@ -78,6 +78,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--busybox", required=True)
     ap.add_argument("--output", required=True)
+    ap.add_argument("--extra", action="append", default=[],
+                    help="NAME=PATH: add a file to the image (repeatable)")
     args = ap.parse_args()
 
     bb = open(args.busybox, "rb").read()
@@ -104,6 +106,11 @@ def main():
     for name in ("sh", "mount", "umount", "ls", "cat", "echo", "dmesg",
                  "uname", "free", "date", "mkdir", "ps", "sleep", "head"):
         cpio.symlink("bin/" + name, "busybox")
+
+    for spec in args.extra:
+        name, path = spec.split("=", 1)
+        with open(path, "rb") as f:
+            cpio.file(name.lstrip("/"), f.read(), 0o755)
 
     cpio.finish(args.output)
     print(f"wrote {args.output} ({len(cpio.out)} bytes, busybox {len(bb)} bytes)")
