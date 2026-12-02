@@ -15,6 +15,8 @@
 #include <linux/string.h>
 #include <linux/types.h>
 
+#include <asm/fxcg50.h>
+
 #include "fxcg50-lcd.h"
 
 #define FONT_WIDTH	8

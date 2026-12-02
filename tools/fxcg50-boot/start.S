@@ -16,3 +16,5 @@ _start:
 .Lsr:	.long	0x400080f0
 .Lstack:.long	0x8c7f0000
 .Lmain:	.long	boot_main
+
+	.section .note.GNU-stack,"",@progbits

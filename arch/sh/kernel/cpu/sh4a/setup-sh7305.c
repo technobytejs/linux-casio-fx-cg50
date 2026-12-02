@@ -194,6 +194,8 @@ static struct intc_desc intc_desc __initdata = {
 	),
 };
 
+void __init plat_irq_setup(void);
+
 void __init plat_irq_setup(void)
 {
 	struct device_node *np;
