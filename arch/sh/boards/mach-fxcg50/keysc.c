@@ -19,6 +19,7 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/timer.h>
 #include <linux/string.h>
 
 #define DRV_NAME	"fxcg50-keysc"
@@ -39,6 +40,7 @@ struct fxcg50_keysc {
 	struct input_dev *input;
 	u16 pressed[8][12];
 	u16 raw[KEYSC_DATA_WORDS];
+	struct timer_list timer;
 	bool shift_down;
 	bool alpha_down;
 	bool alpha_pending;
@@ -138,18 +140,18 @@ static const u16 keys_alpha[8][12] = {
 	[6][6] = KEY_A,
 };
 
-static irqreturn_t fxcg50_keysc_isr(int irq, void *dev_id)
+/*
+ * Polled key scan.  gint uses the same approach on the real calculator: the
+ * KEYSC unit auto-scans while a key is held, but its interrupt/flag path is
+ * delicate and the OS normally owns it.  A 100 Hz timer reading the six
+ * matrix words is simpler and has been reliable on hardware.
+ */
+static void fxcg50_keysc_scan(struct fxcg50_keysc *k)
 {
-	struct fxcg50_keysc *k = dev_id;
 	u16 data[KEYSC_DATA_WORDS];
 	bool cur[8][12] = {};
 	bool shift, alpha;
 	int w, row, col;
-	u16 flags;
-
-	flags = readw(k->base + KEYSC_REG_FLAGS);
-	/* Acknowledge every pending flag, keep the interrupt enables. */
-	writew(flags, k->base + KEYSC_REG_FLAGS);
 
 	for (w = 0; w < KEYSC_DATA_WORDS; w++)
 		data[w] = readw(k->base + w * 2);
@@ -162,7 +164,7 @@ static irqreturn_t fxcg50_keysc_isr(int irq, void *dev_id)
 	 */
 	if (memcmp(data, k->raw, sizeof(data))) {
 		memcpy(k->raw, data, sizeof(data));
-		return IRQ_HANDLED;
+		return;
 	}
 
 	for (w = 0; w < KEYSC_DATA_WORDS; w++) {
@@ -231,7 +233,14 @@ static irqreturn_t fxcg50_keysc_isr(int irq, void *dev_id)
 	}
 
 	input_sync(k->input);
-	return IRQ_HANDLED;
+}
+
+static void fxcg50_keysc_timer(struct timer_list *t)
+{
+	struct fxcg50_keysc *k = container_of(t, struct fxcg50_keysc, timer);
+
+	fxcg50_keysc_scan(k);
+	mod_timer(&k->timer, jiffies + 1);
 }
 
 static int fxcg50_keysc_probe(struct platform_device *pdev)
@@ -239,14 +248,11 @@ static int fxcg50_keysc_probe(struct platform_device *pdev)
 	struct fxcg50_keysc *k;
 	struct input_dev *input;
 	struct resource *res;
-	int irq, ret, row, col;
+	int ret, row, col;
 
 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
 	if (!res)
 		return -ENXIO;
-	irq = platform_get_irq(pdev, 0);
-	if (irq < 0)
-		return irq;
 
 	k = devm_kzalloc(&pdev->dev, sizeof(*k), GFP_KERNEL);
 	if (!k)
@@ -287,22 +293,19 @@ static int fxcg50_keysc_probe(struct platform_device *pdev)
 	writew(0x0fff, k->base + KEYSC_REG_COL_EN);
 	writew(0x00ff, k->base + KEYSC_REG_ROW_EN);
 
-	/* Enable the unit, normal auto-scan, detect+scan interrupts. */
+	/* Enable the unit and normal auto-scan; clear flags, no IRQ needed. */
 	writew(KEYSC_CTRL_ENABLE, k->base + KEYSC_REG_CTRL);
 	writew(KEYSC_MODE_NORMAL, k->base + KEYSC_REG_MODE);
-	writew(KEYSC_IE_DETECT_SCAN, k->base + KEYSC_REG_FLAGS);
-
-	ret = devm_request_threaded_irq(&pdev->dev, irq, NULL,
-					fxcg50_keysc_isr, IRQF_ONESHOT,
-					DRV_NAME, k);
-	if (ret)
-		return ret;
+	writew(0x00ff, k->base + KEYSC_REG_FLAGS);
 
 	ret = input_register_device(input);
 	if (ret)
 		return ret;
 
-	dev_info(&pdev->dev, "SH7305 key-scan, IRQ %d\n", irq);
+	timer_setup(&k->timer, fxcg50_keysc_timer, 0);
+	mod_timer(&k->timer, jiffies + 1);
+
+	dev_info(&pdev->dev, "SH7305 key-scan, polled\n");
 	return 0;
 }
 
@@ -310,8 +313,9 @@ static void fxcg50_keysc_remove(struct platform_device *pdev)
 {
 	struct fxcg50_keysc *k = platform_get_drvdata(pdev);
 
+	timer_delete_sync(&k->timer);
 	writew(0, k->base + KEYSC_REG_MODE);
-	writew(0, k->base + KEYSC_REG_FLAGS);
+	writew(0x00ff, k->base + KEYSC_REG_FLAGS);
 }
 
 static struct platform_driver fxcg50_keysc_driver = {
