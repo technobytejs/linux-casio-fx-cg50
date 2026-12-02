@@ -329,6 +329,16 @@ ENTRY(_stext)
 #endif
 
 
+#ifdef CONFIG_SH_FXCG50
+	/*
+	 * Bring up the LCD and print a marker before the kernel console
+	 * exists.  This is the only output device on the calculator.
+	 */
+	mov.l	.Lfxcg50_lcd_stage, r0
+	jsr	@r0
+	 nop
+#endif
+
 #ifdef CONFIG_OF_EARLY_FLATTREE
 	mov.l	8f, r0		! Make flat device tree available early.
 	jsr	@r0
@@ -369,6 +379,9 @@ ENTRY(_stext)
 #endif
 #ifdef CONFIG_SH_FX9750GIII
 .Llcd_stage: .long fx9750_lcd_stage
+#endif
+#ifdef CONFIG_SH_FXCG50
+.Lfxcg50_lcd_stage: .long fxcg50_lcd_stage
 #endif
 ENTRY(stack_start)
 2:	.long	init_thread_union+THREAD_SIZE

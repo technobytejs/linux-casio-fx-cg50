@@ -10,6 +10,8 @@ SuperH Interfaces Guide
     booting
     new-machine
     register-banks
+    fx9750giii
+    fxcg50
 
     features
 

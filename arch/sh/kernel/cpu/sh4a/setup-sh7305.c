@@ -86,6 +86,8 @@ enum {
 	TMU0_TUNI0,
 	TMU0_TUNI1,
 	TMU0_TUNI2,
+	SH7305_KEYSC,
+	SH7305_RTC,
 };
 
 /*
@@ -97,6 +99,8 @@ static struct intc_vect vectors[] __initdata = {
 	INTC_VECT(TMU0_TUNI0, 0x400),
 	INTC_VECT(TMU0_TUNI1, 0x420),
 	INTC_VECT(TMU0_TUNI2, 0x440),
+	INTC_VECT(SH7305_KEYSC, 0xbe0),
+	INTC_VECT(SH7305_RTC, 0xaa0),
 };
 
 /*
@@ -116,6 +120,23 @@ static struct intc_mask_reg mask_registers[] __initdata = {
 			0,
 			0,
 			0,
+		}
+	},
+	{
+		/* IMR5: KEYSC on bit 7 */
+		0xa4080094, 0xa40800d4, 8,
+		{
+			0, 0, 0, 0, 0, 0, 0,
+			SH7305_KEYSC,
+		}
+	},
+	{
+		/* IMR10: RTC periodic on bit 1 */
+		0xa40800a8, 0xa40800e8, 8,
+		{
+			0,
+			SH7305_RTC,
+			0, 0, 0, 0, 0, 0,
 		}
 	},
 };
@@ -138,6 +159,22 @@ static struct intc_prio_reg prio_registers[] __initdata = {
 			TMU0_TUNI1,
 			TMU0_TUNI2,
 			0,
+		}
+	},
+	{
+		/* IPRF[15:12]: KEYSC */
+		0xa4080014, 0, 16, 4,
+		{
+			SH7305_KEYSC,
+			0, 0, 0,
+		}
+	},
+	{
+		/* IPRK[15:12]: RTC periodic */
+		0xa4080028, 0, 16, 4,
+		{
+			SH7305_RTC,
+			0, 0, 0,
 		}
 	},
 };

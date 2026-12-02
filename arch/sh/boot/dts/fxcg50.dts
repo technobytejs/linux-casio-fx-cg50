@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+
+#include "sh7305.dtsi"
+
+/ {
+	model = "Casio fx-CG50";
+	compatible = "casio,fx-cg50", "renesas,sh7305";
+
+	memory@c000000 {
+		device_type = "memory";
+		reg = <0x0c000000 0x00800000>;
+	};
+};

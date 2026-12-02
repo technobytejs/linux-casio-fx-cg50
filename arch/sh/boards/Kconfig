@@ -328,6 +328,26 @@ config SH_FX9750GIII
 	help
 	  Support for the Casio fx-9750GIII graphing calculator.
 
+
+config SH_FXCG50
+	bool "Casio fx-CG50"
+	depends on CPU_SUBTYPE_SH7305
+	select DTC
+	select OF
+	select OF_EARLY_FLATTREE
+	select FONT_SUPPORT
+	select FONT_8X16
+	select FB_CFB_FILLRECT
+	select FB_CFB_COPYAREA
+	select FB_CFB_IMAGEBLIT
+	select FB_SYS_FILLRECT
+	select FB_SYS_COPYAREA
+	select FB_SYS_IMAGEBLIT
+	help
+	  Support for the Casio fx-CG50 (Prizm) graphing calculator.
+	  The board has an SH7305, 8 MiB of SDRAM at 0x0c000000, a
+	  396x224 R61524 RGB565 LCD and an SH7724-style key-scan unit.
+
 config SH_X3PROTO
 	bool "SH-X3 Prototype board"
 	depends on CPU_SUBTYPE_SHX3

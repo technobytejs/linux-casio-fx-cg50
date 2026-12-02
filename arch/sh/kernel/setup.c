@@ -43,6 +43,7 @@
 #include <asm/smp.h>
 #include <asm/mmu_context.h>
 #include <asm/fx9750_boot.h>
+#include <asm/fxcg50.h>
 #include <asm/mmzone.h>
 #include <asm/processor.h>
 #include <asm/sparsemem.h>
@@ -311,6 +312,9 @@ void __init setup_arch(char **cmdline_p)
 	enable_mmu();
 #ifdef CONFIG_SH_FX9750GIII
 	fx9750_lcd_console_init();
+#endif
+#ifdef CONFIG_SH_FXCG50
+	fxcg50_console_init();
 #endif
 
 	ROOT_DEV = old_decode_dev(ORIG_ROOT_DEV);
